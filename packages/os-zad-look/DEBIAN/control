@@ -1,0 +1,13 @@
+Package: os-zad-look
+Version: 0.1.0
+Section: metapackages
+Priority: optional
+Architecture: all
+Depends: arc-theme, papirus-icon-theme, fonts-jetbrains-mono, fonts-noto-core, fonts-inter, bibata-cursor-theme, xfce4, lightdm, lightdm-gtk-greeter
+Recommends: pywal, btop
+Maintainer: ZAD Project <zad@example.org>
+Description: ZAD visual identity — warm bone on black, Ryoku-inspired
+ Brings the ZAD dark theme (warm bone on pure black), Papirus icons,
+ Bibata cursor, JetBrains Mono / Noto / Inter fonts, and the Orpheus-like
+ XFCE top panel. Inspired by Ryoku's paper-and-ink aesthetic. Original
+ implementation, not copied from upstream.

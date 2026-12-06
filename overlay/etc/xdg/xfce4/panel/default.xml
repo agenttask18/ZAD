@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ZAD default panel layout — Orpheus-inspired top bar -->
+<!-- Single top panel, minimal, dark translucent -->
+<config version="1.0">
+  <panels>
+    <panel id="panel-1" position="top" size="28" length="100" mode="horizontal">
+      <!-- Left: app menu + launcher -->
+      <plugin id="applicationsmenu" />
+      <plugin id="launcher" items="firefox,thunar,terminal" />
+      <!-- Center: clock (centered, like Orpheus/Kairos) -->
+      <plugin id="clock" format="%H:%M" position="center" />
+      <!-- Right: system tray, network, audio, power -->
+      <plugin id="systray" />
+      <plugin id="network" />
+      <plugin id="pulseaudio" />
+      <plugin id="power-manager" />
+      <plugin id="actions" items="logout,lock" />
+    </panel>
+  </panels>
+  <appearance>
+    <background style="solid" color="#0a0a0a" alpha="0.85" />
+    <font name="Inter" size="9" />
+    <icon-size>16</icon-size>
+  </appearance>
+</config>

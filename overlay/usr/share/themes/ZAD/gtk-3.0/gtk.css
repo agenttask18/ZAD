@@ -1,0 +1,115 @@
+/* ZAD — Zero-Age Debian
+   Theme: warm bone on pure black, inspired by Ryoku's paper-and-ink philosophy.
+   Original implementation. Not copied from any upstream theme. */
+
+@define-color zad_bg      #0a0a0a;
+@define-color zad_fg      #e8e0d4;   /* warm bone */
+@define-color zad_muted  #8a8070;
+@define-color zad_accent  #c9a96e;   /* gold, default accent (Blue Hour mood) */
+@define-color zad_rule    #2a2620;
+@define-color zad_hover   #1a1814;
+@define-color zad_sel     #2a2418;
+
+/* Base window */
+window, .view, textview, text {
+    background-color: @zad_bg;
+    color: @zad_fg;
+    font-family: "Inter", "Noto Sans", sans-serif;
+    font-size: 10pt;
+}
+
+/* Panels / toolbars */
+toolbar, .toolbar, headerbar, .titlebar {
+    background-color: @zad_bg;
+    color: @zad_fg;
+    border: none;
+    box-shadow: none;
+}
+
+/* Buttons */
+button {
+    background-color: transparent;
+    color: @zad_fg;
+    border: 1px solid @zad_rule;
+    border-radius: 4px;
+    padding: 4px 10px;
+    transition: background 120ms ease;
+}
+button:hover {
+    background-color: @zad_hover;
+    border-color: @zad_accent;
+}
+button:active, button:checked {
+    background-color: @zad_sel;
+    color: @zad_accent;
+}
+
+/* Entries / inputs */
+entry, searchentry {
+    background-color: @zad_hover;
+    color: @zad_fg;
+    border: 1px solid @zad_rule;
+    border-radius: 4px;
+    caret-color: @zad_accent;
+}
+entry:focus {
+    border-color: @zad_accent;
+}
+
+/* Selections */
+*:selected, selection {
+    background-color: @zad_accent;
+    color: @zad_bg;
+}
+
+/* Scrollbars (minimal) */
+scrollbar slider {
+    background-color: @zad_rule;
+    border-radius: 2px;
+    min-width: 6px;
+    min-height: 6px;
+}
+scrollbar slider:hover {
+    background-color: @zad_muted;
+}
+
+/* Menus */
+menu, .menu, popover, .popover {
+    background-color: #141210;
+    color: @zad_fg;
+    border: 1px solid @zad_rule;
+    border-radius: 6px;
+}
+menuitem:hover {
+    background-color: @zad_hover;
+    color: @zad_accent;
+}
+
+/* Tooltips */
+tooltip, .tooltip {
+    background-color: #141210;
+    color: @zad_fg;
+    border: 1px solid @zad_rule;
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+/* Links */
+*:link {
+    color: @zad_accent;
+}
+
+/* Sidebar / places */
+placessidebar, .sidebar {
+    background-color: #0e0d0b;
+    color: @zad_fg;
+}
+
+/* Progress bars */
+progressbar progress {
+    background-color: @zad_accent;
+}
+progressbar trough {
+    background-color: @zad_rule;
+    border-radius: 2px;
+}

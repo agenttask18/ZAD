@@ -1,0 +1,25 @@
+#!/bin/bash
+# ZAD: install Kali Linux toolset
+# Usage: toolsofkali (or alias: toolsofkali)
+# WARNING: Kali tools are large (~10GB+). Ensure sufficient disk space.
+
+set -e
+
+echo "=== ZAD: Kali Linux Tools Installer ==="
+echo "This will install the Kali Linux default toolset."
+echo "Estimated size: ~10GB+. Ensure you have enough disk space."
+read -p "Continue? [y/N] " confirm
+[[ "$confirm" =~ ^[Yy]$ ]] || { echo "Aborted."; exit 0; }
+
+# Add Kali repo if not present
+if [ ! -f /etc/apt/sources.list.d/kali.list ]; then
+    echo "Adding Kali repository..."
+    echo "deb http://http.kali.org/kali kali-rolling main non-free contrib" | sudo tee /etc/apt/sources.list.d/kali.list
+    wget -q -O - https://archive.kali.org/archive-key.asc | sudo apt-key add -
+fi
+
+sudo apt update
+sudo apt install -y kali-linux-default
+
+echo "=== Done. Kali tools installed. ==="
+echo "Run 'kali' tools from terminal, or use the Kali menu."
