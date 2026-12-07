@@ -1,5 +1,10 @@
 # Boot evidence — how each capture was made
 
+> **Historical: this directory documents 0.2.0, the release that did not boot.**
+> Those defects are fixed in 0.2.1 — see [`docs/screenshots/`](../screenshots/)
+> for the same checks passing, and [`KNOWN-ISSUES.md`](../../KNOWN-ISSUES.md)
+> for each fix. Nothing here was retouched.
+
 Every image in this directory is an **unedited screenshot of a real virtual
 machine booting the published `zad-0.2.0-amd64.iso`** (or its root filesystem),
 taken on 2026-12-07 on a Debian host with QEMU/KVM. Nothing here is a mock-up,
