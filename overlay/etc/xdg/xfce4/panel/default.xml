@@ -1,25 +1,65 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- ZAD default panel layout — Orpheus-inspired top bar -->
-<!-- Single top panel, minimal, dark translucent -->
-<config version="1.0">
-  <panels>
-    <panel id="panel-1" position="top" size="28" length="100" mode="horizontal">
-      <!-- Left: app menu + launcher -->
-      <plugin id="applicationsmenu" />
-      <plugin id="launcher" items="firefox,thunar,terminal" />
-      <!-- Center: clock (centered, like Orpheus/Kairos) -->
-      <plugin id="clock" format="%H:%M" position="center" />
-      <!-- Right: system tray, network, audio, power -->
-      <plugin id="systray" />
-      <plugin id="network" />
-      <plugin id="pulseaudio" />
-      <plugin id="power-manager" />
-      <plugin id="actions" items="logout,lock" />
-    </panel>
-  </panels>
-  <appearance>
-    <background style="solid" color="#0a0a0a" alpha="0.85" />
-    <font name="Inter" size="9" />
-    <icon-size>16</icon-size>
-  </appearance>
-</config>
+<!-- ZAD default panel layout.
+     This MUST be an xfconf channel document (root element <channel>) — that is
+     the format xfce4-panel reads from XDG_CONFIG_DIRS. A bare <config> element
+     makes the panel abort with "Failed to load the default configuration". -->
+<channel name="xfce4-panel" version="1.0">
+  <property name="configdir" type="string" value=""/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=6;x=0;y=0"/>
+      <property name="length" type="uint" value="100"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="uint" value="30"/>
+      <property name="plugin-ids" type="array">
+        <value type="int" value="1"/>
+        <value type="int" value="2"/>
+        <value type="int" value="3"/>
+        <value type="int" value="4"/>
+        <value type="int" value="5"/>
+        <value type="int" value="6"/>
+      </property>
+      <property name="background-style" type="uint" value="1"/>
+      <property name="background-rgba" type="array">
+        <value type="double" value="0.070000000000000007"/>
+        <value type="double" value="0.090000000000000000"/>
+        <value type="double" value="0.100000000000000000"/>
+        <value type="double" value="0.920000000000000040"/>
+      </property>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <property name="plugin-1" type="string" value="applicationsmenu">
+      <property name="button-title" type="string" value="ZAD"/>
+      <property name="button-icon" type="string" value="distributor-logo"/>
+    </property>
+    <property name="plugin-2" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="firefox-esr.desktop"/>
+        <value type="string" value="thunar.desktop"/>
+        <value type="string" value="xfce4-terminal.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-3" type="string" value="tasklist">
+      <property name="grouping" type="uint" value="1"/>
+      <property name="show-labels" type="bool" value="true"/>
+      <property name="show-handle" type="bool" value="false"/>
+    </property>
+    <property name="plugin-4" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-5" type="string" value="systray">
+      <property name="names-visible" type="array">
+        <value type="string" value="network"/>
+        <value type="string" value="volume"/>
+      </property>
+    </property>
+    <property name="plugin-6" type="string" value="clock">
+      <property name="digital-format" type="string" value="%H:%M"/>
+      <property name="mode" type="uint" value="2"/>
+      <property name="show-seconds" type="bool" value="false"/>
+    </property>
+  </property>
+</channel>

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ZAD wallpaper
+Comment=Apply the ZAD desktop wallpaper
+Exec=/usr/local/bin/zad-wallpaper
+Terminal=false
+Hidden=false
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2

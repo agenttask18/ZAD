@@ -1,5 +1,6 @@
 # Build artifacts / generated filesystems
 rootfs/
+build/
 iso/
 iso-staging/
 *.iso
@@ -7,7 +8,7 @@ iso-staging/
 *.hybrid.iso
 
 # OS / editor junk
+*~
+*.swp
 .DS_Store
 Thumbs.db
-*.swp
-*~

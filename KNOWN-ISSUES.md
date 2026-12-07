@@ -1,142 +1,164 @@
-# Known issues — ZAD 0.2.0 (amd64)
+# Known issues — ZAD 0.2.1 (amd64)
 
-> **Short version: the `zad-0.2.0-amd64.iso` release asset does not boot.**
-> The root filesystem inside it is intact; the boot chain around it is not.
-> Verified by booting the published ISO in QEMU/KVM on 2026-12-07 — captures in
-> [`docs/boot/`](docs/boot/).
+> **Short version: `zad-0.2.1-amd64.iso` boots.** BIOS and UEFI both reach the
+> GRUB menu, the live session reaches the XFCE desktop, and the Debian installer
+> runs from the same medium. Nothing below is a blocker; the list is what a
+> careful reader should still know.
 
-| # | Defect | Symptom | Evidence |
-|---|---|---|---|
-| 1 | No BIOS (x86) El Torito entry | BIOS: `No bootable device` | `docs/boot/01-*` |
-| 2 | No `grub.cfg` on the medium | UEFI: bare `grub>` prompt | `docs/boot/02-*` |
-| 3 | Truncated initramfs (no live-boot) | `Kernel panic — Attempted to kill init` | `docs/boot/03-*` |
-| 4 | No X server (`xserver-xorg`, `xinit`) | boots to text login, no GUI | `docs/boot/04-*` |
-| 5 | No live user / no autologin | nothing to log in as | `docs/boot/04-*` |
-
-Root cause: the package set never installed `live-boot`, `live-config`,
-`xserver-xorg` or `xinit`, and the image was built on a host at 97% disk usage,
-which truncated the initramfs. It was published without a boot test.
+Verified by booting the shipped ISO in QEMU/KVM on 2026-12-07. Every capture in
+[`docs/screenshots/`](docs/screenshots/) comes from that ISO, unedited.
 
 ---
 
-## 1. No BIOS (legacy) boot record — UEFI only
+## Fixed in 0.2.1 (what was wrong with 0.2.0)
 
-The El Torito boot catalog contains exactly one entry, platform `UEFI`, image
-`/efi.img`. There is no `x86` (BIOS) entry at all.
+The five defects reported against 0.2.0, and what actually fixed each one.
+
+### 1. No BIOS (legacy) boot record — fixed
+
+0.2.0's El Torito catalog had a single `UEFI` entry, so SeaBIOS printed
+`Boot failed: Could not read from CDROM (code 0009)`.
+
+0.2.1 carries two entries, written by `xorriso` with an explicit GRUB core image
+per platform (`scripts/make-iso.sh`):
 
 ```
-$ xorriso -indev zad-0.2.0-amd64.iso -report_el_torito plain
+$ xorriso -indev zad-0.2.1-amd64.iso -report_el_torito plain
 El Torito images   :   N  Pltf  B   Emul  Ld_seg  Hdpt  Ldsiz         LBA
-El Torito boot img :   1  UEFI  y   none  0x0000  0x00   5760          55
-El Torito img path :   1  /efi.img
+El Torito boot img :   1  BIOS  y   none  0x0000  0x00      4        4194
+El Torito boot img :   2  UEFI  y   none  0x0000  0x00  16384          98
+El Torito img path :   1  /boot/grub/i386-pc/eltorito.img
+El Torito img path :   2  /boot/grub/efi.img
 ```
 
-Booting through SeaBIOS (a BIOS machine) gives
-`Boot failed: Could not read from CDROM (code 0009)` → `No bootable device`.
+Note the `BIOS` platform on entry 1 — that is the field 0.2.0 was missing, and
+the reason `file` calls an ISO "bootable" when it is not.
 
-**Why `file` lies here:** `file` reports "bootable" because an El Torito record
-exists — it does not check that the record is a BIOS one.
+### 2. No `grub.cfg` on the medium — fixed
 
-## 2. No `grub.cfg` on the ISO
-
-GRUB's EFI image loads, then falls through to a bare `grub>` prompt instead of a
-boot menu. There is no `grub.cfg` anywhere on the medium:
-
-```
-$ xorriso -indev zad-0.2.0-amd64.iso -find / -name 'grub.cfg'
-(no output)
-```
-
-The ISO does ship `/boot/vmlinuz`, `/boot/initrd.img` and
-`/live/filesystem.squashfs`, so the payload is present — only the menu and the
-hand-off are missing.
-
-## 3. Truncated initramfs
-
-`/boot/initrd.img` is 35 MB of **kernel modules only**: no `/init` payload, no
-`/scripts`, no live-boot. Handing the kernel that initrd stops at:
+`/boot/grub/grub.cfg` is now part of the ISO tree, and both core images embed a
+first-stage config (`boot/grub/early.cfg`) that locates it. The original
+bootstrap used `search --set=root --file ...`, which returned nothing at that
+stage (GRUB starts with `$root` and `$prefix` unset), so the medium dropped to a
+`grub>` prompt. It now probes `(cd)`, `(cd0)`, `(cd1)` and `(hd0)` directly:
 
 ```
-/init: line 249: can't open '/scripts/live': No such file or directory
-Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000200
+$ xorriso -indev zad-0.2.1-amd64.iso -find /boot/grub/grub.cfg
+'/boot/grub/grub.cfg'
 ```
 
-A Debian live initramfs is ~50–60 MB and contains `/scripts/live`,
-`/lib/live/boot/*` and busybox. This one was cut short — consistent with the
-build host sitting at 97% disk usage.
+### 3. Truncated initramfs — fixed
 
-## 4. No X server installed
+0.2.0's initrd was 35 MB of kernel modules with no `/init` payload and no
+`/scripts`, which panicked with
+`/init: line 249: can't open '/scripts/live'`.
 
-`xfce4`, `lightdm` and 37 `xfce4-*` binaries are installed, but the X server is
-not:
+`live-boot-initramfs-tools` is installed and the initramfs is regenerated with
+`MODULES=most`; it is now 40.7 MB and contains `/scripts/live` and the 22
+`/lib/live/boot/*` scripts. `make verify` extracts the squashfs out of the ISO
+and asserts those files are present, so the failure cannot ship silently again.
 
-```
-$ grep -E "^Package: (xserver-xorg|xserver-xorg-core|xinit|live-boot|live-config)$" \
-      var/lib/dpkg/status
-(no output)
-```
+### 4. No X server — fixed
 
-Consequence, verified with a repaired initramfs: systemd starts, reaches
-`graphical.target`, `lightdm.service` **fails**, and the machine lands on
-`debian login:` on tty1. There is no GUI to show, which is why this release has
-no desktop screenshots.
+`xserver-xorg`, `xserver-xorg-core`, `xserver-xorg-video-all`,
+`xserver-xorg-input-all`, `xinit`, `dbus-x11` and `polkitd` are installed. The
+session reaches a live XFCE desktop (see `02-live-desktop.png`).
 
-## 5. No live user, no autologin
+### 5. No live user, no autologin — fixed
 
-The image's `/etc/passwd` has `root` and `nobody` only; there is no `user`,
-no `zad`, and `lightdm.conf` has empty `[Seat:*]` sections (no
-`autologin-user`). Even with an X server, a live image that boots to a password
-prompt with no account is not usable.
-
-## What is *not* broken
-
-`/live/filesystem.squashfs` (1,485,139,968 bytes inside the ISO) is a valid,
-complete squashfs 4.0 filesystem, and its userspace boots:
-
-```
-$ unsquashfs -s filesystem.squashfs
-Found a valid SQUASHFS 4:0 superblock ...
-Filesystem size 1485137765 bytes (1416.34 Mbytes)
-
-Linux debian 6.12.117+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.117-1
-502 packages installed
-```
-
-So the work is not lost — the assembly is, until the boot chain is regenerated.
+`user` / `live` is created at build time, with `sudo` NOPASSWD, and LightDM
+autologs into it. The desktop appears without typing anything.
 
 ---
 
-## How to fix (0.2.1)
+## Defects found *while* fixing 0.2.1
 
-Requires a host with **≥ 10 GB free** (`/` was at 97% when 0.2.0 was built).
+These were not in the original report; each one was found by boot-testing and
+looking at the screen, and each would have shipped a subtly broken image.
 
-1. **Package set** — the `Makefile` in this repo now installs what was missing:
-   `xserver-xorg`, `xserver-xorg-core`, `xinit`, `live-boot`, `live-config`,
-   `live-config-systemd`.
-2. **Both bootloaders** — `lb config` now passes
-   `--bootloader "syslinux,grub-efi"` so a BIOS record *and* a UEFI record are
-   written, and `--iso-volume ZAD` so the medium is identifiable.
-3. **A live user** — overlay must ship `/etc/lightdm/lightdm.conf` with
-   `autologin-user=zad` (or the live-build `--bootappend-live` user hook).
-4. **Rebuild**: `make bootstrap && make packages && make overlay && make image`.
-5. **Boot-test both firmwares** before tagging:
+### 6. `/etc` and `/usr` were owned by uid 1000
 
-   ```bash
-   qemu-system-x86_64 -enable-kvm -m 2048 -cdrom iso/live-image-amd64.hybrid.iso -boot d
-   qemu-system-x86_64 -enable-kvm -m 2048 -bios /usr/share/OVMF/OVMF.fd \
-     -cdrom iso/live-image-amd64.hybrid.iso -boot d
-   ```
+The 0.2.0 tree was assembled with `cp -a` from a directory owned by the build
+user, so the two top-level directories ended up owned by uid 1000 while their
+contents stayed root-owned. That is a privilege-escalation shape (any process
+that becomes uid 1000 can replace `/etc/passwd`) and it broke real services:
 
-   Also assert the medium is what you think it is:
+```
+Detected unsafe path transition /etc (owned by 1000) -> /etc/polkit-1 (owned by root)
+```
 
-   ```bash
-   xorriso -indev iso/live-image-amd64.hybrid.iso -report_el_torito plain   # expect x86 AND UEFI
-   xorriso -indev iso/live-image-amd64.hybrid.iso -find / -name grub.cfg    # expect a hit
-   ```
+Polkit refuses to canonicalise paths across an unsafe transition, so `pkexec`
+and the policy layer misbehave. `scripts/make-squashfs.sh` now normalises
+ownership of `/etc` and `/usr` before packing, and prints the result:
 
-## Release status
+```
+root:root 755 /home/kae_cilius/zad/rootfs/etc
+root:root 755 /home/kae_cilius/zad/rootfs/usr
+```
 
-`v0.2.0` is published as a **pre-release** with a warning banner on the release
-page and a matching warning at the top of the README. The asset stays up because
-the checksum and the squashfs are still useful for debugging, but it is not a
-usable live image.
+### 7. The default panel config was a made-up schema
+
+`overlay/etc/xdg/xfce4/panel/default.xml` was a hand-written `<config>` document
+with `<panels>`, `<plugin id="clock" format="...">` and an `<appearance>` block.
+XFCE does not read that format. `xfce4-panel` reads an **xfconf channel**
+document, and on the bogus file it aborted before drawing anything:
+
+```
+Failed to load the default configuration
+Unknown start element "confi" ...
+```
+
+and popped an error dialog over the desktop. The file is now a real
+`<channel name="xfce4-panel">` document with `panels` and `plugins` properties,
+matching what `xfconf-query -c xfce4-panel -l` actually produces.
+
+### 8. The wallpaper never applied
+
+Two separate bugs in `zad-wallpaper`:
+
+* `set -e` combined with `[ -n "$PROPS" ] && break` inside a polling loop — the
+  first empty poll returns 1, which `set -e` treats as fatal, so the script
+  exited before `xfdesktop` had created any backdrop nodes;
+* monitor node names are driver-dependent (`monitor0` under vesa,
+  `monitorVirtual-1` under the QEMU modesetting driver, `monitorVGA-1` on real
+  hardware), so hard-coding one name is wrong.
+
+The script no longer uses `set -e`; it polls for `last-image` for up to 20 s,
+sets every node it finds, and creates a fallback node for each common monitor
+name. `overlay/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml` also
+seeds the backdrop channel so the first frame is already correct.
+
+### 9. The squashfs stored its data uncompressed (1,416 MB → 633 MB)
+
+0.2.0's squashfs reported `Data is compressed` but packed 1,416 MB of content
+into it, because the build never actually passed a compressor and the files were
+already-small ones that gained nothing. Building with
+`mksquashfs -comp gzip -b 131072` produces a 633 MB filesystem from the same
+tree — 141,043 files, `Data is compressed`, block size 128 KiB.
+
+---
+
+## Still open in 0.2.1
+
+| # | Limitation | Detail |
+|---|---|---|
+| 1 | **The installer needs a network** | ZAD ships Debian's *netboot* installer (`dists/trixie/main/installer-amd64/current/images/netboot/`), not a full CD image. It fetches the package set from a mirror during install, exactly like `debian-13.x.x-amd64-netinst.iso`. With no link, the installer still runs and can be stepped through, but it cannot complete an install. |
+| 2 | **No persistence** | The live session runs from a ramdisk copy; changes are lost at shutdown. `persistence` is not enabled on the kernel command line. |
+| 3 | **Password `live` is public** | `user` has `sudo` NOPASSWD and the password is printed in the README. That is intentional for a live medium and unacceptable on an installed system — the installer asks you to set your own accounts, so do not carry the live credentials over. |
+| 4 | **GUI installer unverified end-to-end** | The graphical installer boots to its first screen (`vga=788` is now in the menu entry, without which it powers the machine off). A full install was not driven through to completion in CI — only the text installer was stepped through past language and location. |
+| 5 | **UEFI tested with OVMF only** | The UEFI path boots under QEMU's OVMF firmware. Secure Boot is not signed for, so on a machine with Secure Boot enforcing, it must be disabled or the ISO re-signed. |
+| 6 | **amd64 only** | No arm64 or i386 build. |
+
+---
+
+## Reporting
+
+Open an issue with the output of:
+
+```bash
+xorriso -indev zad-0.2.1-amd64.iso -report_el_torito plain
+sha256sum zad-0.2.1-amd64.iso
+```
+
+and, if it does not boot, a screenshot of the first screen that goes wrong plus
+the QEMU command line you used.
