@@ -1,0 +1,418 @@
+#!/bin/bash
+# zad — the ZAD control CLI.
+#
+# One small front door for the things a live session actually needs:
+#
+#   zad status              branded readout of this machine
+#   zad accent              show the active accent
+#   zad accent list         list the moods in accents.conf
+#   zad accent <name>       retint the desktop and set the matching wallpaper
+#   zad wallpaper           re-apply the wallpaper for the active accent
+#   zad doctor              check that the live session is wired up correctly
+#   zad extras security     install a small, Debian-only security toolset
+#   zad version             print the ZAD version
+#
+# Design rules (Ryoku-inspired): warm bone on near-black, one accent at a time,
+# everything user-local, nothing patched in /usr/share, no extra runtime deps.
+#
+# Testing seams: ZAD_ROOT prefixes filesystem lookups, ZAD_NO_X skips X calls,
+# ZAD_DRY_RUN=1 prints instead of writing, XDG_CONFIG_HOME decides user state.
+set -uo pipefail
+
+ZAD_ROOT="${ZAD_ROOT:-}"
+ZAD_ETC="$ZAD_ROOT/etc"
+ZAD_USR="$ZAD_ROOT/usr"
+ACCENTS="$ZAD_USR/share/zad/accents.conf"
+WALLDIR="$ZAD_USR/share/backgrounds/zad"
+DEFAULT_WALL="$ZAD_USR/share/backgrounds/zad-wallpaper.png"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE="$CONFIG_HOME/zad/accent"
+GTK_CSS="$CONFIG_HOME/gtk-3.0/gtk.css"
+ACCENT_CSS="$CONFIG_HOME/zad/gtk-accent.css"
+NO_X="${ZAD_NO_X:-0}"
+DRY="${ZAD_DRY_RUN:-0}"
+
+INK="#0a0a0a"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'zad: %s\n' "$*" >&2; exit 1; }
+
+slugify() {
+    printf '%s' "$1" \
+        | tr '[:upper:]' '[:lower:]' \
+        | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//'
+}
+
+version() {
+    if [ -f "$ZAD_ETC/zad-version" ]; then
+        cat "$ZAD_ETC/zad-version"
+    elif [ -f "$ZAD_ROOT/VERSION" ]; then
+        cat "$ZAD_ROOT/VERSION"
+    elif [ -f "$ZAD_ROOT/../VERSION" ]; then
+        cat "$ZAD_ROOT/../VERSION"
+    else
+        echo "unknown"
+    fi
+}
+
+have() { [ -x "$ZAD_ROOT$1" ]; }
+
+# Prints slug|name|accent|wallpaper|description for one profile, or all.
+accent_query() { # [slug]
+    local want="${1:-}"
+    [ -f "$ACCENTS" ] || return 1
+    awk -v want="$want" '
+        function slug(s,  t) {
+            t = tolower(s)
+            gsub(/[^a-z0-9]+/, "-", t)
+            sub(/^-+/, "", t); sub(/-+$/, "", t)
+            return t
+        }
+        /^\[/ {
+            if (cur != "") emit()
+            name = substr($0, 2, length($0) - 2)
+            cur = slug(name); accent = ""; wall = ""; desc = ""
+            next
+        }
+        /^accent=/      { accent = substr($0, 8); next }
+        /^accent-text=/ { atext  = substr($0, 13); next }
+        /^wallpaper=/   { wall   = substr($0, 11); next }
+        /^description=/ { desc   = substr($0, 13); next }
+        END { if (cur != "") emit() }
+        function emit() {
+            if (want == "" || want == cur)
+                printf "%s|%s|%s|%s|%s|%s\n", cur, name, accent, atext, wall, desc
+        }
+    ' "$ACCENTS"
+}
+
+accent_wallpaper() { # slug -> absolute path
+    local line wall
+    line="$(accent_query "$1")" || return 1
+    [ -n "$line" ] || return 1
+    wall="$(printf '%s' "$line" | cut -d'|' -f5)"
+    printf '%s/%s' "$WALLDIR" "$wall"
+}
+
+accent_current() {
+    local cur
+    cur="$(cat "$STATE" 2>/dev/null || true)"
+    # accent_query prints nothing and returns 1 for an unknown slug, so this
+    # also catches a stale state file left behind by an older accent list.
+    if [ -n "$cur" ] && [ -n "$(accent_query "$cur")" ]; then
+        printf '%s' "$cur"
+        return 0
+    fi
+    accent_query | sed -n '1p' | cut -d'|' -f1
+}
+
+xfconf_set_wallpaper() { # path
+    local path="$1" prop styles
+    if [ "$NO_X" = "1" ] || ! command -v xfconf-query >/dev/null 2>&1; then
+        say "  (no X session: wallpaper left at $path)"
+        return 0
+    fi
+    styles="$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$' || true)"
+    if [ -n "$styles" ]; then
+        while IFS= read -r prop; do
+            [ -n "$prop" ] || continue
+            xfconf-query -c xfce4-desktop -p "$prop" -s "$path" >/dev/null 2>&1 || true
+        done <<<"$styles"
+        while IFS= read -r prop; do
+            [ -n "$prop" ] || continue
+            xfconf-query -c xfce4-desktop -p "$prop" -s 5 >/dev/null 2>&1 || true
+        done <<<"$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'image-style$' || true)"
+    else
+        # xfdesktop has not published per-monitor nodes yet (fresh session).
+        local m
+        for m in monitor0 monitorVirtual-1 monitorVGA-1 monitorVirtual1 monitoreDP-1 monitorLVDS-1 monitorHDMI-1; do
+            xfconf-query -c xfce4-desktop -p "/backdrop/screen0/$m/workspace0/last-image" \
+                -n -t string -s "$path" >/dev/null 2>&1 || true
+            xfconf-query -c xfce4-desktop -p "/backdrop/screen0/$m/workspace0/image-style" \
+                -n -t int -s 5 >/dev/null 2>&1 || true
+        done
+    fi
+    command -v xfdesktop >/dev/null 2>&1 && xfdesktop --reload >/dev/null 2>&1 || true
+}
+
+accent_css() { # accent-hex accent-text-hex
+    local accent="$1" atext="$2"
+    cat <<CSS
+/* ZAD accent override — generated by \`zad accent\`, safe to edit.
+   The system theme in /usr/share/themes/ZAD stays untouched; this file is read
+   after it, so only the accent-dependent rules need to be repeated here.
+
+   Two accents on purpose: --fill is the accent used behind ink text, --text is
+   the same hue lifted to at least 4.5:1 on the background, so a deep mood such
+   as Teal stays readable as a link or a checked label. */
+@define-color zad_accent ${accent};
+@define-color zad_accent_text ${atext};
+
+*:selected, selection {
+    background-color: @zad_accent;
+    color: ${INK};
+}
+entry:focus, button:hover, button:checked {
+    border-color: @zad_accent;
+}
+button:checked, menuitem:hover, *:link, notebook tab:checked {
+    color: @zad_accent_text;
+}
+progressbar progress {
+    background-color: @zad_accent;
+}
+CSS
+}
+
+describe_profile() { # slug
+    local line name accent atext wall desc
+    line="$(accent_query "$1")" || return 1
+    [ -n "$line" ] || return 1
+    name="$(printf '%s' "$line" | cut -d'|' -f2)"
+    accent="$(printf '%s' "$line" | cut -d'|' -f3)"
+    atext="$(printf '%s' "$line" | cut -d'|' -f4)"
+    wall="$(printf '%s' "$line" | cut -d'|' -f5)"
+    desc="$(printf '%s' "$line" | cut -d'|' -f6)"
+    printf '  %s  %s\n' "$accent" "$name"
+    printf '  %s\n' "$desc"
+    printf '  wallpaper: %s/%s\n' "$WALLDIR" "$wall"
+    [ "$atext" = "$accent" ] || printf '  readable:  %s (text on ink)\n' "$atext"
+}
+
+ensure_gtk_import() {
+    local import_line="$ACCENT_CSS"
+    mkdir -p "$(dirname "$GTK_CSS")"
+    if [ ! -f "$GTK_CSS" ]; then
+        printf '/* ZAD accent layer */\n@import url("%s");\n' "$import_line" > "$GTK_CSS"
+        return 0
+    fi
+    if grep -qF "$ACCENT_CSS" "$GTK_CSS"; then
+        return 0
+    fi
+    # Keep whatever the user already had; the import must come first.
+    {
+        printf '/* ZAD accent layer (managed by zad accent) */\n@import url("%s");\n' "$import_line"
+        cat "$GTK_CSS"
+    } > "$GTK_CSS.zad.tmp" && mv "$GTK_CSS.zad.tmp" "$GTK_CSS"
+}
+
+cmd_accent() {
+    local arg="${1:-}" slug accent atext wall line
+    if [ -z "$arg" ] || [ "$arg" = "show" ]; then
+        slug="$(accent_current)"
+        say "accent: $slug"
+        describe_profile "$slug"
+        return 0
+    fi
+    if [ "$arg" = "list" ] || [ "$arg" = "-l" ]; then
+        local cur
+        cur="$(accent_current)"
+        while IFS='|' read -r slug name accent atext wall desc; do
+            if [ "$slug" = "$cur" ]; then
+                printf '  * %-14s %s  %s\n' "$slug" "$accent" "$name"
+            else
+                printf '    %-14s %s  %s\n' "$slug" "$accent" "$name"
+            fi
+        done < <(accent_query)
+        return 0
+    fi
+
+    slug="$(slugify "$arg")"
+    # A name made only of punctuation slugifies to "" — and an empty slug means
+    # "all profiles" to accent_query, which is how this used to print the whole
+    # list and then die with a half-empty message.
+    [ -n "$slug" ] || die "unknown accent '$arg' (try: zad accent list)"
+    line="$(accent_query "$slug")"
+    [ -n "$line" ] || die "unknown accent '$arg' (try: zad accent list)"
+    accent="$(printf '%s' "$line" | cut -d'|' -f3)"
+    atext="$(printf '%s' "$line" | cut -d'|' -f4)"
+    wall="$(accent_wallpaper "$slug")"
+    [ -f "$wall" ] || die "wallpaper missing for $slug: $wall"
+
+    if [ "$DRY" = "1" ]; then
+        say "would set accent $slug ($accent) and wallpaper $wall"
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$STATE")" "$(dirname "$ACCENT_CSS")"
+    printf '%s\n' "$slug" > "$STATE"
+    accent_css "$accent" "$atext" > "$ACCENT_CSS"
+    ensure_gtk_import
+    say "accent: $slug ($accent)"
+    xfconf_set_wallpaper "$wall"
+    if [ "$NO_X" != "1" ] && command -v xfce4-panel >/dev/null 2>&1; then
+        xfce4-panel -r >/dev/null 2>&1 || true
+    fi
+    say "done — theme and wallpaper updated for this user"
+}
+
+cmd_wallpaper() {
+    local slug wall
+    slug="$(accent_current)"
+    wall="$(accent_wallpaper "$slug" 2>/dev/null || true)"
+    [ -n "$wall" ] && [ -f "$wall" ] || wall="$DEFAULT_WALL"
+    [ -f "$wall" ] || die "no wallpaper found (looked for $wall)"
+    if [ "$DRY" = "1" ]; then
+        say "would set wallpaper $wall"
+        return 0
+    fi
+    say "wallpaper: $wall"
+    xfconf_set_wallpaper "$wall"
+}
+
+os_pretty() {
+    local f="$ZAD_ETC/os-release"
+    [ -f "$f" ] || f="$ZAD_ROOT/usr/lib/os-release"
+    [ -f "$f" ] || f="/etc/os-release"
+    ( . "$f" 2>/dev/null && printf '%s' "${PRETTY_NAME:-Debian GNU/Linux}" ) || echo "Debian GNU/Linux"
+}
+
+human_kb() { awk -v k="$1" 'BEGIN { if (k > 1048576) printf "%.1f GiB", k/1048576; else printf "%.0f MiB", k/1024 }'; }
+
+cmd_status() {
+    local slug accent name line mem_total mem_avail disk kernel
+    slug="$(accent_current)"
+    line="$(accent_query "$slug")"
+    accent="$(printf '%s' "$line" | cut -d'|' -f3)"
+    name="$(printf '%s' "$line" | cut -d'|' -f2)"
+    [ -n "$name" ] || { name="unknown"; accent="unknown"; }
+    kernel="$(uname -r)"
+    mem_total="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+    mem_avail="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+    disk="$(df -h "$ZAD_ROOT/" 2>/dev/null | awk 'NR==2 {print $3 " / " $2}' || true)"
+
+    say ""
+    say "  ZAD $(version) — Zero-Age Debian"
+    say "  ------------------------------------------------"
+    say "  base      $(os_pretty)"
+    say "  kernel    $kernel"
+    say "  desktop   XFCE 4 · LightDM"
+    say "  memory    $(human_kb "$((mem_total - mem_avail))") / $(human_kb "$mem_total")"
+    say "  disk      ${disk:-unknown}"
+    say "  accent    $name ($accent)"
+    have /usr/bin/firefox-esr && say "  browser   Firefox ESR"
+    say "  ------------------------------------------------"
+    say "  zad accent list    change the mood"
+    say "  zad doctor         check this session"
+    say ""
+}
+
+check_ok()  { printf '  ok    %s\n' "$1"; }
+check_bad() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
+
+cmd_doctor() {
+    failures=0
+    say "ZAD doctor — checking the live session"
+    if grep -q '^user:' "$ZAD_ETC/passwd" 2>/dev/null; then
+        check_ok "live user exists"
+    else
+        check_bad "live user missing from /etc/passwd"
+    fi
+    if [ -f "$ZAD_ETC/sudoers.d/90-zad-live" ]; then
+        check_ok "sudoers rule for the live user"
+    else
+        check_bad "missing /etc/sudoers.d/90-zad-live"
+    fi
+    if grep -q '^autologin-user=user$' "$ZAD_ETC/lightdm/lightdm.conf" 2>/dev/null; then
+        check_ok "LightDM autologin"
+    else
+        check_bad "LightDM autologin not configured"
+    fi
+    if [ -f "$ZAD_ETC/lightdm/lightdm-gtk-greeter.conf" ]; then
+        check_ok "LightDM greeter theme"
+    else
+        check_bad "missing lightdm-gtk-greeter.conf"
+    fi
+    for bin in /usr/bin/xfce4-session /usr/bin/xfdesktop /usr/bin/xfwm4 \
+               /usr/bin/thunar /usr/sbin/lightdm /usr/sbin/NetworkManager \
+               /usr/bin/firefox-esr /usr/local/bin/zad; do
+        if have "$bin"; then
+            check_ok "${bin#/}"
+        else
+            check_bad "missing ${bin#/}"
+        fi
+    done
+    if [ -f "$ZAD_USR/lib/live/boot/9990-main.sh" ]; then
+        check_ok "live-boot scripts installed"
+    else
+        check_bad "live-boot scripts missing"
+    fi
+    if [ -f "$ACCENTS" ] && [ -f "$WALLDIR/blue-hour.svg" ]; then
+        check_ok "accent profiles and wallpapers"
+    else
+        check_bad "accent assets missing"
+    fi
+    if [ -f "$DEFAULT_WALL" ]; then
+        check_ok "default wallpaper"
+    else
+        check_bad "default wallpaper missing"
+    fi
+    if [ -f "$ZAD_ETC/zad-version" ]; then
+        check_ok "version file ($(cat "$ZAD_ETC/zad-version"))"
+    else
+        check_bad "missing /etc/zad-version"
+    fi
+    say ""
+    if [ "$failures" -eq 0 ]; then
+        say "all checks passed"
+        return 0
+    fi
+    say "$failures check(s) failed"
+    return 1
+}
+
+cmd_extras() {
+    local what="${1:-}"
+    case "$what" in
+        security)
+            say "ZAD extras: security"
+            say "Installs a small Debian-only set: nmap, tcpdump, netcat, dnsutils, whois, lsof, strace."
+            say "No third-party repositories are added."
+            printf 'Continue? [y/N] '
+            local answer
+            read -r answer
+            case "$answer" in
+                y|Y|yes|YES) ;;
+                *) say "aborted"; return 0 ;;
+            esac
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+                nmap tcpdump netcat-openbsd dnsutils whois lsof strace
+            ;;
+        ""|list)
+            say "available extras: security"
+            ;;
+        *)
+            die "unknown extra '$what' (try: zad extras list)"
+            ;;
+    esac
+}
+
+usage() {
+    cat <<EOF
+zad $(version) — Zero-Age Debian control CLI
+
+  zad status              show this machine
+  zad accent              show the active accent
+  zad accent list         list accents
+  zad accent <name>       switch accent and wallpaper
+  zad wallpaper           re-apply the wallpaper
+  zad doctor              check the live session
+  zad extras [list]       optional software (security)
+  zad version             print the version
+EOF
+}
+
+cmd="${1:-status}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+    status)      cmd_status ;;
+    accent)      cmd_accent "${1:-}" ;;
+    wallpaper)   cmd_wallpaper ;;
+    doctor)      cmd_doctor ;;
+    extras)      cmd_extras "${1:-}" ;;
+    version|--version|-V) version ;;
+    help|--help|-h) usage ;;
+    *)           usage >&2; exit 2 ;;
+esac

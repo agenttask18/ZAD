@@ -1,29 +1,3 @@
-#!/bin/bash
-# ZAD accent switcher — usage: zad-accent <profile>
-# Profiles: blue-hour, red-august, rose, teal, aether, olive-dusk, katakana-red
-PROFILE="${1:-blue-hour}"
-ACCENTS="/usr/share/zad/accents.conf"
-
-if ! grep -qi "^\[${PROFILE// / }\]" "$ACCENTS" 2>/dev/null; then
-    echo "Unknown profile: $PROFILE"
-    echo "Available: blue-hour, red-august, rose, teal, aether, olive-dusk, katakana-red"
-    exit 1
-fi
-
-# Extract accent hex for the chosen profile
-ACCENT=$(awk -v p="$PROFILE" 'BEGIN{IGNORECASE=1} /^\[/ {sec=$0} tolower(sec) ~ tolower(p) && /^accent=/ {print substr($0,8); exit}' "$ACCENTS")
-WALL=$(awk -v p="$PROFILE" 'BEGIN{IGNORECASE=1} /^\[/ {sec=$0} tolower(sec) ~ tolower(p) && /^wallpaper=/ {print substr($0,11); exit}' "$ACCENTS")
-
-# Apply to gtk.css
-sed -i "s/@define-color zad_accent  #.*/@define-color zad_accent  ${ACCENT};/" /usr/share/themes/ZAD/gtk-3.0/gtk.css
-
-# Set wallpaper if file exists
-WALLPATH="/usr/share/backgrounds/zad/${WALL}"
-if [ -f "$WALLPATH" ]; then
-    xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -s "$WALLPATH" 2>/dev/null
-fi
-
-# Refresh panel
-xfce4-panel -r 2>/dev/null
-
-echo "Accent set to: $PROFILE ($ACCENT)"
+#!/bin/sh
+# Kept for compatibility: switching the accent is `zad accent <name>`.
+exec /usr/local/bin/zad accent "$@"

@@ -2,7 +2,10 @@
 <!-- ZAD default panel layout.
      This MUST be an xfconf channel document (root element <channel>) — that is
      the format xfce4-panel reads from XDG_CONFIG_DIRS. A bare <config> element
-     makes the panel abort with "Failed to load the default configuration". -->
+     makes the panel abort with "Failed to load the default configuration".
+
+     Order in plugin-ids is the left-to-right order on screen:
+     menu · launchers · window list · flexible gap · volume · tray · power · clock -->
 <channel name="xfce4-panel" version="1.0">
   <property name="configdir" type="string" value=""/>
   <property name="panels" type="array">
@@ -11,21 +14,23 @@
       <property name="position" type="string" value="p=6;x=0;y=0"/>
       <property name="length" type="uint" value="100"/>
       <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="uint" value="30"/>
+      <property name="size" type="uint" value="32"/>
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
         <value type="int" value="2"/>
         <value type="int" value="3"/>
         <value type="int" value="4"/>
+        <value type="int" value="7"/>
         <value type="int" value="5"/>
+        <value type="int" value="8"/>
         <value type="int" value="6"/>
       </property>
       <property name="background-style" type="uint" value="1"/>
       <property name="background-rgba" type="array">
-        <value type="double" value="0.070000000000000007"/>
-        <value type="double" value="0.090000000000000000"/>
-        <value type="double" value="0.100000000000000000"/>
-        <value type="double" value="0.920000000000000040"/>
+        <value type="double" value="0.039215686274509803"/>
+        <value type="double" value="0.039215686274509803"/>
+        <value type="double" value="0.039215686274509803"/>
+        <value type="double" value="0.941176470588235281"/>
       </property>
     </property>
   </property>
@@ -33,12 +38,14 @@
     <property name="plugin-1" type="string" value="applicationsmenu">
       <property name="button-title" type="string" value="ZAD"/>
       <property name="button-icon" type="string" value="distributor-logo"/>
+      <property name="show-button-title" type="bool" value="true"/>
     </property>
     <property name="plugin-2" type="string" value="launcher">
       <property name="items" type="array">
         <value type="string" value="firefox-esr.desktop"/>
         <value type="string" value="thunar.desktop"/>
         <value type="string" value="xfce4-terminal.desktop"/>
+        <value type="string" value="xfce4-settings-manager.desktop"/>
       </property>
     </property>
     <property name="plugin-3" type="string" value="tasklist">
@@ -54,12 +61,19 @@
       <property name="names-visible" type="array">
         <value type="string" value="network"/>
         <value type="string" value="volume"/>
+        <value type="string" value="bluetooth"/>
       </property>
     </property>
     <property name="plugin-6" type="string" value="clock">
       <property name="digital-format" type="string" value="%H:%M"/>
       <property name="mode" type="uint" value="2"/>
       <property name="show-seconds" type="bool" value="false"/>
+    </property>
+    <property name="plugin-7" type="string" value="pulseaudio">
+      <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
+    </property>
+    <property name="plugin-8" type="string" value="power-manager-plugin">
+      <property name="show-panel-label" type="uint" value="0"/>
     </property>
   </property>
 </channel>

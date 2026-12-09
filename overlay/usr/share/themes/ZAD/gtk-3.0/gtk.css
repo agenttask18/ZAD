@@ -1,11 +1,15 @@
 /* ZAD — Zero-Age Debian
-   Theme: warm bone on pure black, inspired by Ryoku's paper-and-ink philosophy.
-   Original implementation. Not copied from any upstream theme. */
+   Theme: warm bone on near-black, paper and ink. The accent is defined here and
+   overridden per user by `zad accent`, which writes a small file imported from
+   ~/.config/gtk-3.0/gtk.css. Original implementation, not copied from any
+   upstream theme. */
 
 @define-color zad_bg      #0a0a0a;
+@define-color zad_bg_soft #141210;
 @define-color zad_fg      #e8e0d4;   /* warm bone */
-@define-color zad_muted  #8a8070;
-@define-color zad_accent  #c9a96e;   /* gold, default accent (Blue Hour mood) */
+@define-color zad_muted   #8a8070;
+@define-color zad_accent  #c9a96e;   /* gold, the default Blue Hour mood */
+@define-color zad_accent_text #c9a96e;   /* accent lifted to >=4.5:1 for text */
 @define-color zad_rule    #2a2620;
 @define-color zad_hover   #1a1814;
 @define-color zad_sel     #2a2418;
@@ -18,8 +22,8 @@ window, .view, textview, text {
     font-size: 10pt;
 }
 
-/* Panels / toolbars */
-toolbar, .toolbar, headerbar, .titlebar {
+/* Panels / toolbars / headerbars */
+toolbar, .toolbar, headerbar, .titlebar, .xfce4-panel {
     background-color: @zad_bg;
     color: @zad_fg;
     border: none;
@@ -56,7 +60,11 @@ entry:focus {
     border-color: @zad_accent;
 }
 
-/* Selections */
+/* Selections.
+   The accent is used as a fill, so the foreground has to be chosen against it
+   rather than fixed to ink: bone on these accents is only 1.7–2.7:1. Ink is
+   correct for every current mood (lowest is teal at 4.5:1 with the readable
+   accent-text token) and stays legible if a mood is ever lightened. */
 *:selected, selection {
     background-color: @zad_accent;
     color: @zad_bg;
@@ -75,7 +83,7 @@ scrollbar slider:hover {
 
 /* Menus */
 menu, .menu, popover, .popover {
-    background-color: #141210;
+    background-color: @zad_bg_soft;
     color: @zad_fg;
     border: 1px solid @zad_rule;
     border-radius: 6px;
@@ -87,22 +95,32 @@ menuitem:hover {
 
 /* Tooltips */
 tooltip, .tooltip {
-    background-color: #141210;
+    background-color: @zad_bg_soft;
     color: @zad_fg;
     border: 1px solid @zad_rule;
     border-radius: 4px;
     padding: 4px 8px;
 }
 
-/* Links */
+/* Links, checked labels: the readable variant, never the raw fill */
 *:link {
-    color: @zad_accent;
+    color: @zad_accent_text;
 }
 
 /* Sidebar / places */
 placessidebar, .sidebar {
     background-color: #0e0d0b;
     color: @zad_fg;
+}
+
+/* Notebook tabs */
+notebook header {
+    background-color: @zad_bg;
+    border-color: @zad_rule;
+}
+notebook tab:checked {
+    color: @zad_accent_text;
+    border-color: @zad_accent;
 }
 
 /* Progress bars */

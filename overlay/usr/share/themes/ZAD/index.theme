@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=ZAD
+Comment=Paper and ink — warm bone on near-black, one accent at a time
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=ZAD
+MetacityTheme=Arc-Dark
+IconTheme=Papirus-Dark
+CursorTheme=Adwaita
