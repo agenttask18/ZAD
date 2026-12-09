@@ -1,8 +1,10 @@
 # GRUB menu for the ZAD hybrid ISO.
 #
-# This exact file is stored twice: on the ISO at /boot/grub/grub.cfg, and inside
-# the UEFI FAT image at /boot/grub/grub.cfg. The embedded early.cfg does nothing
-# but `insmod normal` + `normal`, so whichever copy GRUB finds first takes over.
+# This is a template: make-iso.sh renders @VERSION@ and stores the result twice,
+# on the ISO at /boot/grub/grub.cfg and inside the UEFI FAT image at
+# /boot/grub/grub.cfg. The embedded early.cfg only does `insmod normal` +
+# `normal`, so whichever copy GRUB finds first takes over.
+#
 # The search below then re-points $root at the medium that actually holds the
 # payload — on UEFI, GRUB booted from the FAT image in memory, so $root is not
 # the CD until this line runs.
@@ -24,19 +26,19 @@ fi
 set menu_color_normal=white/black
 set menu_color_highlight=black/light-gray
 
-menuentry "ZAD 0.2.1 — Live XFCE (amd64)" --class gnu-linux --class os {
+menuentry "ZAD @VERSION@ — Live XFCE (amd64)" --class gnu-linux --class os {
     echo "Loading ZAD live kernel ..."
     linux /live/vmlinuz boot=live components quiet splash
     echo "Loading ZAD live initramfs ..."
     initrd /live/initrd.img
 }
 
-menuentry "ZAD 0.2.1 — Live XFCE (safe graphics, nomodeset)" {
+menuentry "ZAD @VERSION@ — Live XFCE (safe graphics, nomodeset)" {
     linux /live/vmlinuz boot=live components nomodeset quiet splash
     initrd /live/initrd.img
 }
 
-menuentry "ZAD 0.2.1 — Live XFCE (verbose boot)" {
+menuentry "ZAD @VERSION@ — Live XFCE (verbose boot)" {
     linux /live/vmlinuz boot=live components
     initrd /live/initrd.img
 }

@@ -1,0 +1,37 @@
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck libxml2-utils
+
+      - name: shellcheck
+        run: |
+          shellcheck --severity=error \
+            scripts/*.sh tests/run.sh \
+            overlay/usr/local/bin/zad \
+            overlay/usr/local/bin/zad-accent \
+            overlay/usr/local/bin/zad-wallpaper \
+            overlay/usr/local/bin/toolsofkali
+
+      - name: tests
+        run: make test
+
+      - name: wallpapers must match the palette
+        run: |
+          make wallpapers
+          git diff --exit-code

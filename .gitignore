@@ -12,3 +12,6 @@ iso-staging/
 *.swp
 .DS_Store
 Thumbs.db
+
+# release checksums are generated next to the ISO
+*.iso.sha256

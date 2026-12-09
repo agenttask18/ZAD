@@ -1,0 +1,50 @@
+name: build-iso
+
+# Manual, because a full build takes ~30-60 minutes and downloads ~200 MB.
+# It runs in a privileged Debian trixie container: debootstrap needs mount and
+# chroot, which a normal container job on GitHub does not get.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build the ISO
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD:/src" -w /src \
+            debian:trixie \
+            bash -euxo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin \
+                mtools curl ca-certificates
+              make ROOT_CMD= bootstrap
+              make ROOT_CMD= packages
+              make ROOT_CMD= installer
+              make ROOT_CMD= squashfs
+              make ROOT_CMD= iso
+              make test
+            '
+          sudo chown -R "$(id -u):$(id -g)" .
+
+      - name: checksum
+        run: cat zad-*-amd64.iso.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zad-iso
+          path: |
+            zad-*-amd64.iso
+            zad-*-amd64.iso.sha256
+          retention-days: 7
+          if-no-files-found: error
