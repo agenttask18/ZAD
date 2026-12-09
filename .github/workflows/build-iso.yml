@@ -26,8 +26,9 @@ jobs:
             bash -euxo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends \
+                make ca-certificates curl \
                 debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin \
-                mtools curl ca-certificates
+                mtools
               make ROOT_CMD= bootstrap
               make ROOT_CMD= packages
               make ROOT_CMD= installer
