@@ -47,8 +47,18 @@ parse() {
 contrast_ratio() { # fg bg -> "4.78"
     awk -v a="$1" -v b="$2" '
         function lin(c) { c = c/255; return (c <= 0.03928) ? c/12.92 : ((c+0.055)/1.055)^2.4 }
+        # POSIX hex parse: strtonum("0x..") is a gawk extension, and the Debian
+        # default awk is mawk, so the parser has to be written out by hand.
+        function hex2(s,   i, v, d) {
+            v = 0; s = tolower(s)
+            for (i = 1; i <= length(s); i++) {
+                d = index("0123456789abcdef", substr(s, i, 1)) - 1
+                v = v * 16 + d
+            }
+            return v
+        }
         function lum(hex,   r,g,b) {
-            r = strtonum("0x" substr(hex,2,2)); g = strtonum("0x" substr(hex,4,2)); b = strtonum("0x" substr(hex,6,2))
+            r = hex2(substr(hex,2,2)); g = hex2(substr(hex,4,2)); b = hex2(substr(hex,6,2))
             return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)
         }
         BEGIN {

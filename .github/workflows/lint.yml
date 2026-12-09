@@ -31,6 +31,18 @@ jobs:
       - name: tests
         run: make test
 
+      - name: tests under mawk
+        # Debian ships mawk as awk; gawk extensions such as strtonum must not
+        # creep into the scripts, or the ISO build fails inside the container.
+        run: |
+          sudo apt-get install -y --no-install-recommends mawk
+          mkdir -p "$RUNNER_TEMP/awkposix"
+          printf '#!/bin/sh\nexec mawk "$@"\n' > "$RUNNER_TEMP/awkposix/awk"
+          chmod +x "$RUNNER_TEMP/awkposix/awk"
+          PATH="$RUNNER_TEMP/awkposix:$PATH" make test
+          PATH="$RUNNER_TEMP/awkposix:$PATH" make wallpapers
+          git diff --exit-code
+
       - name: wallpapers must match the palette
         run: |
           make wallpapers

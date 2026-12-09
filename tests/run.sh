@@ -84,7 +84,10 @@ while IFS='|' read -r slug accent atext; do
     done
     r="$(awk -v a="$atext" '
         function lin(c) { c = c/255; return (c <= 0.03928) ? c/12.92 : ((c+0.055)/1.055)^2.4 }
-        function lum(h,   r,g,b) { r=strtonum("0x" substr(h,2,2)); g=strtonum("0x" substr(h,4,2)); b=strtonum("0x" substr(h,6,2))
+        function hex2(s,   i, v, d) { v=0; s=tolower(s)
+            for (i=1; i<=length(s); i++) { d=index("0123456789abcdef", substr(s,i,1))-1; v=v*16+d }
+            return v }
+        function lum(h,   r,g,b) { r=hex2(substr(h,2,2)); g=hex2(substr(h,4,2)); b=hex2(substr(h,6,2))
             return 0.2126*lin(r)+0.7152*lin(g)+0.0722*lin(b) }
         BEGIN { l1=lum(a); l2=lum("#0a0a0a"); if (l1<l2){t=l1;l1=l2;l2=t} printf "%.2f", (l1+0.05)/(l2+0.05) }' /dev/null)"
     if awk -v r="$r" 'BEGIN { exit !(r >= 4.5) }'; then
