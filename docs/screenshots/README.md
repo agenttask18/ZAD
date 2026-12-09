@@ -1,5 +1,9 @@
 # Screenshots — ZAD 0.2.1
 
+These captures are from the published 0.2.1 ISO. The 0.3.0 build changes the
+build system, the accent system and the version string in the menu; the panel
+layout and the desktop composition are the same.
+
 Every image here is an **unedited screenshot of a real virtual machine booting
 `zad-0.2.1-amd64.iso`** (SHA-256 `b1771ad5…`) on 2026-12-07, captured with
 QEMU/KVM's HMP `screendump` command. Nothing is a mock-up, a render, or another

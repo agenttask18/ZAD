@@ -1,153 +1,175 @@
-# Known issues — ZAD 0.2.1 (amd64)
+# Known issues — ZAD 0.3.1
 
-> **Short version: `zad-0.2.1-amd64.iso` boots.** BIOS and UEFI both reach the
-> GRUB menu, the live session reaches the XFCE desktop, and the Debian installer
-> runs from the same medium. Nothing below is a blocker; the list is what a
-> careful reader should still know.
+> **Short version: 0.3.1 has not been booted yet.** It is the release that makes
+> the build reproducible and the accent system readable; the last boot-tested
+> medium is 0.2.1. Everything the scripts promise is checked by `make test` and
+> `make verify`, but an ISO still has to be built and booted under BIOS and UEFI
+> before this file can call 0.3.1 released.
 
-Verified by booting the shipped ISO in QEMU/KVM on 2026-12-07. Every capture in
-[`docs/screenshots/`](docs/screenshots/) comes from that ISO, unedited.
-
----
-
-## Fixed in 0.2.1 (what was wrong with 0.2.0)
-
-The five defects reported against 0.2.0, and what actually fixed each one.
-
-### 1. No BIOS (legacy) boot record — fixed
-
-0.2.0's El Torito catalog had a single `UEFI` entry, so SeaBIOS printed
-`Boot failed: Could not read from CDROM (code 0009)`.
-
-0.2.1 carries two entries, written by `xorriso` with an explicit GRUB core image
-per platform (`scripts/make-iso.sh`):
-
-```
-$ xorriso -indev zad-0.2.1-amd64.iso -report_el_torito plain
-El Torito images   :   N  Pltf  B   Emul  Ld_seg  Hdpt  Ldsiz         LBA
-El Torito boot img :   1  BIOS  y   none  0x0000  0x00      4        4194
-El Torito boot img :   2  UEFI  y   none  0x0000  0x00  16384          98
-El Torito img path :   1  /boot/grub/i386-pc/eltorito.img
-El Torito img path :   2  /boot/grub/efi.img
-```
-
-Note the `BIOS` platform on entry 1 — that is the field 0.2.0 was missing, and
-the reason `file` calls an ISO "bootable" when it is not.
-
-### 2. No `grub.cfg` on the medium — fixed
-
-`/boot/grub/grub.cfg` is now part of the ISO tree, and both core images embed a
-first-stage config (`boot/grub/early.cfg`) that locates it. The original
-bootstrap used `search --set=root --file ...`, which returned nothing at that
-stage (GRUB starts with `$root` and `$prefix` unset), so the medium dropped to a
-`grub>` prompt. It now probes `(cd)`, `(cd0)`, `(cd1)` and `(hd0)` directly:
-
-```
-$ xorriso -indev zad-0.2.1-amd64.iso -find /boot/grub/grub.cfg
-'/boot/grub/grub.cfg'
-```
-
-### 3. Truncated initramfs — fixed
-
-0.2.0's initrd was 35 MB of kernel modules with no `/init` payload and no
-`/scripts`, which panicked with
-`/init: line 249: can't open '/scripts/live'`.
-
-`live-boot-initramfs-tools` is installed and the initramfs is regenerated with
-`MODULES=most`; it is now 40.7 MB and contains `/scripts/live` and the 22
-`/lib/live/boot/*` scripts. `make verify` extracts the squashfs out of the ISO
-and asserts those files are present, so the failure cannot ship silently again.
-
-### 4. No X server — fixed
-
-`xserver-xorg`, `xserver-xorg-core`, `xserver-xorg-video-all`,
-`xserver-xorg-input-all`, `xinit`, `dbus-x11` and `polkitd` are installed. The
-session reaches a live XFCE desktop (see `02-live-desktop.png`).
-
-### 5. No live user, no autologin — fixed
-
-`user` / `live` is created at build time, with `sudo` NOPASSWD, and LightDM
-autologs into it. The desktop appears without typing anything.
+Boot evidence for 0.2.1 lives in [`docs/screenshots/`](docs/screenshots/); the
+0.2.0 failure captures are kept in [`docs/boot/`](docs/boot/) as history.
 
 ---
 
-## Defects found *while* fixing 0.2.1
+## Fixed in 0.3.1
 
-These were not in the original report; each one was found by boot-testing and
-looking at the screen, and each would have shipped a subtly broken image.
+### 1. `openssh-server` on a live medium
 
-### 6. `/etc` and `/usr` were owned by uid 1000
+The package list installed `openssh-server`, and the live account is `user` /
+`live` with NOPASSWD `sudo`. Any machine that reached the network handed a root
+shell to anyone who could reach port 22. It is no longer installed. The README
+explains how to add it on an installed system, where the password is yours.
 
-The 0.2.0 tree was assembled with `cp -a` from a directory owned by the build
-user, so the two top-level directories ended up owned by uid 1000 while their
-contents stayed root-owned. That is a privilege-escalation shape (any process
-that becomes uid 1000 can replace `/etc/passwd`) and it broke real services:
+### 2. The saved accent was trusted blindly
 
-```
-Detected unsafe path transition /etc (owned by 1000) -> /etc/polkit-1 (owned by root)
-```
+`zad accent` read `~/.config/zad/accent` and passed the slug straight on. If the
+file named a profile that no longer existed, the query ran over every profile:
+`zad accent` printed `accent: retired-mood` and `zad status` printed
+`unknown (unknown)`. The guard existed but tested the exit status of a function
+that always succeeded. It now checks that the query returned a row and falls
+back to the default profile.
 
-Polkit refuses to canonicalise paths across an unsafe transition, so `pkexec`
-and the policy layer misbehave. `scripts/make-squashfs.sh` now normalises
-ownership of `/etc` and `/usr` before packing, and prints the result:
+### 3. A punctuation-only accent name dumped the wallpaper directory
 
-```
-root:root 755 /home/kae_cilius/zad/rootfs/etc
-root:root 755 /home/kae_cilius/zad/rootfs/usr
-```
+`zad accent '!!!'` slugified to the empty string, which the query reads as "all
+profiles". The command printed the matching wallpaper directory and then died on
+`zad: wallpaper missing for :`. An empty slug after slugifying is now rejected
+with `unknown accent '!!!'` and exit 1.
 
-### 7. The default panel config was a made-up schema
+### 4. Teal and Red August were unreadable as text
 
-`overlay/etc/xdg/xfce4/panel/default.xml` was a hand-written `<config>` document
-with `<panels>`, `<plugin id="clock" format="...">` and an `<appearance>` block.
-XFCE does not read that format. `xfce4-panel` reads an **xfconf channel**
-document, and on the bogus file it aborted before drawing anything:
+The accent was used for links, checked labels and the wallpaper wordmark, but a
+strong fill is not a text colour. Measured against `#0a0a0a`: Teal `#1b5a55` was
+2.49:1 and Red August `#e2342a` was 4.49:1, both below WCAG AA. Bone text on any
+accent was worse (1.7–2.7:1), so selection now uses ink on the accent fill. Each
+profile gained an `accent-text` field (`#568581` = 4.78:1, `#e43f35` = 4.77:1 for
+those two). Both `scripts/gen-wallpapers.sh` and `tests/run.sh` enforce the
+4.5:1 floor, so a hand-edited palette cannot regress.
 
-```
-Failed to load the default configuration
-Unknown start element "confi" ...
-```
+### 5. The `ZAD` GTK theme never loaded
 
-and popped an error dialog over the desktop. The file is now a real
-`<channel name="xfce4-panel">` document with `panels` and `plugins` properties,
-matching what `xfconf-query -c xfce4-panel -l` actually produces.
+`xsettings.xml` sets `Net/ThemeName=ZAD`, but the theme directory had no
+`index.theme`. GTK did not find a theme by that name and fell back to Adwaita
+while the custom CSS was applied around it. `overlay/usr/share/themes/ZAD/index.theme`
+now ships.
 
-### 8. The wallpaper never applied
+### 6. `make wallpapers` could leave a truncated SVG
 
-Two separate bugs in `zad-wallpaper`:
+The generator wrote each file with a plain `>` redirect, and `make test` only
+checked that `viewBox` appeared. A failed run could therefore leave a file that
+looked present and rendered as nothing. Each SVG is now written to a staging
+directory, checked for a closing `</svg>` and non-empty body, and moved into
+place; the test rejects incomplete SVG and checks the complete document.
 
-* `set -e` combined with `[ -n "$PROPS" ] && break` inside a polling loop — the
-  first empty poll returns 1, which `set -e` treats as fatal, so the script
-  exited before `xfdesktop` had created any backdrop nodes;
-* monitor node names are driver-dependent (`monitor0` under vesa,
-  `monitorVirtual-1` under the QEMU modesetting driver, `monitorVGA-1` on real
-  hardware), so hard-coding one name is wrong.
+### 7. `make boottest` required KVM
 
-The script no longer uses `set -e`; it polls for `last-image` for up to 20 s,
-sets every node it finds, and creates a fallback node for each common monitor
-name. `overlay/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml` also
-seeds the backdrop channel so the first frame is already correct.
-
-### 9. The squashfs stored its data uncompressed (1,416 MB → 633 MB)
-
-0.2.0's squashfs reported `Data is compressed` but packed 1,416 MB of content
-into it, because the build never actually passed a compressor and the files were
-already-small ones that gained nothing. Building with
-`mksquashfs -comp gzip -b 131072` produces a 633 MB filesystem from the same
-tree — 141,043 files, `Data is compressed`, block size 128 KiB.
+The recipe passed `-enable-kvm` unconditionally, so it failed on any host without
+`/dev/kvm`. It now detects a writable `/dev/kvm`, uses it when present, and warns
+and continues in emulation when it is not.
 
 ---
 
-## Still open in 0.2.1
+## Fixed in 0.3.0
+
+These were real defects in the repository, found by reading it, not by guessing.
+
+### 1. The build only worked in one home directory
+
+`fix-rootfs.sh`, `make-squashfs.sh` and `make-iso.sh` hard-coded
+`/home/kae_cilius/zad`. `git clone` anywhere else, then `make bootstrap`,
+produced a rootfs that `make packages` refused to find.
+
+`scripts/lib.sh` now derives `REPO`, `ROOTFS`, `BUILD`, `ISO` and `VERSION`
+from the script's own location. `tests/run.sh` fails if an absolute build path
+comes back.
+
+### 2. The installer payload had no source
+
+`make-iso.sh` required `/tmp/zadbuild/di/{text,gtk}/…` but nothing in the
+repository ever created it, so `make iso` failed on a clean checkout.
+
+`make installer` runs `scripts/fetch-installer.sh`, which downloads Debian's
+netboot `linux` and `initrd.gz` for both flavours, verifies each file against
+the `SHA256SUMS` that Debian publishes for the same image set, and rejects
+truncated downloads.
+
+### 3. The package set could not produce the documented desktop
+
+The old `fix-rootfs.sh` installed `xfce4-session`, `xfce4-panel` and
+`xfce4-terminal` with `--no-install-recommends`. `xfwm4`, `xfdesktop4` and
+`thunar` are *Recommends* of `xfce4-session`, so a clean build would have had no
+window manager, no desktop icons and no wallpaper — while the README claimed
+`xfce4`, `thunar`, `network-manager`, `pipewire`, `firefox-esr`, `btop`,
+`openssh-server`, `ufw`, `chrony`, Arc and Papirus. The enclosed screenshots
+show Firefox and desktop icons, so the published ISO was built from a larger
+list than the one committed.
+
+The list is now explicit and complete, and `make verify` checks
+`firefox-esr`, `xfdesktop`, `xfwm4`, `thunar`, `lightdm` and the `zad` CLI
+inside the squashfs.
+
+### 4. A missing kernel
+
+`debootstrap` does not install a kernel, and the old script did not either, yet
+`make-iso.sh` pinned `KVER=6.12.117+deb13-amd64`. `linux-image-amd64` is now
+installed, and the ISO script reads the version from the rootfs instead of
+hard-coding it.
+
+### 5. The accent never changed the wallpaper
+
+`zad-accent` hard-coded `monitor0` and pointed at
+`/usr/share/backgrounds/zad/*.jpg`, files that did not exist. It changed the GTK
+colour and silently skipped the wallpaper — the same bug class that
+`KNOWN-ISSUES.md` #8 claimed was fixed.
+
+`zad accent` now:
+- sets every `last-image` property xfconf exposes, with fallback nodes for the
+  common monitor names;
+- ships one SVG wallpaper per mood, generated from the palette file;
+- writes a user-local CSS override and imports it, leaving `/usr/share` alone.
+
+`make test` checks that all seven profiles have a wallpaper and that the
+generated art matches the palette.
+
+### 6. `toolsofkali` could break the system
+
+The old script added the whole `kali-rolling` archive to a Debian stable image
+with `apt-key` (removed in Debian 13/apt 3) to install ~10 GB of packages.
+Mixing rolling Kali into trixie is a dependency-conflict generator.
+
+The name now points at `zad extras security`, which installs a small
+Debian-only set (`nmap`, `tcpdump`, `netcat-openbsd`, `dnsutils`, `whois`,
+`lsof`, `strace`) and adds no third-party repositories.
+
+### 7. The docs described code that did not exist
+
+`KNOWN-ISSUES.md` said the embedded `early.cfg` probes `(cd)`, `(cd0)`, `(cd1)`
+and `(hd0)`; it is two lines (`insmod normal`, `normal`) and the probing is the
+`search` line in the menu. `packages/` was never copied into the image, and
+`os-report` read an `/etc/zad-version` that nothing created. The version file is
+now generated at build time and `zad status` replaces the script; the old
+`packages/` tree is kept for reference only and is not shipped.
+
+### 8. The wallpaper had a version label baked into the PNG
+
+Both the PNG and the release name said 0.2.1. The SVG wallpapers carry no
+version, so a release bump cannot leave a stale number on the desktop.
+
+---
+
+## Still open in 0.3.1
 
 | # | Limitation | Detail |
 |---|---|---|
-| 1 | **The installer needs a network** | ZAD ships Debian's *netboot* installer (`dists/trixie/main/installer-amd64/current/images/netboot/`), not a full CD image. It fetches the package set from a mirror during install, exactly like `debian-13.x.x-amd64-netinst.iso`. With no link, the installer still runs and can be stepped through, but it cannot complete an install. |
-| 2 | **No persistence** | The live session runs from a ramdisk copy; changes are lost at shutdown. `persistence` is not enabled on the kernel command line. |
-| 3 | **Password `live` is public** | `user` has `sudo` NOPASSWD and the password is printed in the README. That is intentional for a live medium and unacceptable on an installed system — the installer asks you to set your own accounts, so do not carry the live credentials over. |
-| 4 | **GUI installer unverified end-to-end** | The graphical installer boots to its first screen (`vga=788` is now in the menu entry, without which it powers the machine off). A full install was not driven through to completion in CI — only the text installer was stepped through past language and location. |
-| 5 | **UEFI tested with OVMF only** | The UEFI path boots under QEMU's OVMF firmware. Secure Boot is not signed for, so on a machine with Secure Boot enforcing, it must be disabled or the ISO re-signed. |
-| 6 | **amd64 only** | No arm64 or i386 build. |
+| 1 | **No boot test yet** | 0.3.1 has been verified statically (`make test`, menu rendering, ISO verification logic) but no ISO has been built and booted in this environment. Build it and run `make boottest` before publishing. |
+| 2 | **The installer needs a network** | ZAD ships Debian's *netboot* installer, not a full CD image. It fetches the package set from a mirror during install, exactly like `debian-13.x.x-amd64-netinst.iso`. |
+| 3 | **No persistence** | The live session runs from a ramdisk copy; changes are lost at shutdown. |
+| 4 | **Password `live` is public** | `user` has `sudo` NOPASSWD and the password is in the README. Intentional for a live medium, unacceptable on an installed system. |
+| 5 | **GUI installer unverified end-to-end** | It boots to its first screen; only the text installer was stepped through past language and location. |
+| 6 | **Secure Boot is not signed for** | The UEFI path boots under OVMF. On a machine enforcing Secure Boot, disable it or re-sign the medium. |
+| 7 | **amd64 only** | No arm64 or i386 build. |
+| 8 | **No LICENSE file** | A licence choice is the maintainer's call. Until then the scripts are not explicitly licensed. |
+| 9 | **No SSH, by design** | `openssh-server` is deliberately absent; installing it on the live session re-creates the open-shell problem. Use it only on a disk install with a password you chose. |
 
 ---
 
@@ -156,8 +178,9 @@ tree — 141,043 files, `Data is compressed`, block size 128 KiB.
 Open an issue with the output of:
 
 ```bash
-xorriso -indev zad-0.2.1-amd64.iso -report_el_torito plain
-sha256sum zad-0.2.1-amd64.iso
+xorriso -indev zad-0.3.1-amd64.iso -report_el_torito plain
+sha256sum zad-0.3.1-amd64.iso
+make test
 ```
 
 and, if it does not boot, a screenshot of the first screen that goes wrong plus
